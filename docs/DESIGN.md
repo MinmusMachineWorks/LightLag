@@ -4,7 +4,7 @@ The background research is in `../COMMNET_RT_FEASIBILITY.md` and the repo plan i
 
 ## 1. Principles
 
-1. **Read CommNet, don't replace it.** LightLag uses only `vessel.connection`: `ControlPath`, `IsConnected` and `GetControlLevel`. Its per-vessel state lives in a plain `VesselModule`, never a `CommNetVessel` subclass. Stock CommNet and RealAntennas both work unchanged underneath.
+1. **Read CommNet, don't replace it.** LightLag uses only `vessel.connection`: `ControlPath`, `IsConnected` and `GetControlLevel`, plus the command path a CommNet replacement gives through `LightLagAPI.SetCommandPathProvider` (§4). Its per-vessel state lives in a plain `VesselModule`, never a `CommNetVessel` subclass. Stock CommNet and RealAntennas both work unchanged underneath.
 2. **Delay commands, not physics.** A command (a stick input, staging, an action group, a SAS mode) takes effect after the delay. What it starts then runs locally in real time, the way an on-board computer would. MechJebRTBridge already follows this model for MechJeb.
 3. **Local control has no delay.** No delay applies to:
    - a crewed command pod with enough crew to control it;
@@ -18,7 +18,7 @@ The background research is in `../COMMNET_RT_FEASIBILITY.md` and the repo plan i
 | Area | Class (planned) | Milestone |
 |---|---|---|
 | Settings | `LightLagParams` (done) | M0 |
-| Delay | `DelayService` (done): per-vessel delay from `ControlPath`, computed on each call (a few links, cheap); `LocalControl` (done) | M1 |
+| Delay | `DelayService` (done): per-vessel delay from the command path (`DelayService.CommandPath`: a provider's path, else `ControlPath`), computed on each call (a few links, cheap); `LocalControl` (done) | M1 |
 | Steering and throttle | `FlyByWireDelay` (done): queue the player's `ctrlState` with an arrival time, replay it after the delay. Owned by `LightLagVessel` (done), a plain VesselModule on loaded vessels | M1 |
 | Signal loss | `SignalLoss` (done): input already sent still arrives; then the stick centers and the throttle is cut or held. Only while stock's "Require Signal for Control" is on (`DelayService.SignalRequired`) | M1 |
 | Readout | `SignalBarWidget` (done): a stopwatch icon and the delay as one more item in CommNet's signal icon row (`TelemetryUpdate`), so it's there in flight and map view; text styled from the MET display, with the stock tooltip. With no signal, just the stopwatch, grey, so the flight computer can still be opened | M1 |
@@ -34,7 +34,7 @@ The background research is in `../COMMNET_RT_FEASIBILITY.md` and the repo plan i
 
 ## 3. Delay math
 
-- **Delay:** one way, Σ over the links of `ControlPath` of |a.position − b.position| ÷ (c × `lightSpeedMultiplier`), with c = 299,792,458 m/s. The path runs to the nearest control source, which CommNet already picks through `FindClosestControlSource`.
+- **Delay:** one way, Σ over the links of `ControlPath` of |a.position − b.position| ÷ (c × `lightSpeedMultiplier`), with c = 299,792,458 m/s. The path is CommNet's choice (`CommNetVessel.CreateControlConnection`): the strongest path to a home station (KSC or another ground station, `FindHome`) when there is one, otherwise the strongest path to any control source (`FindClosestControlSource`), such as a crewed vessel with a probe control point. So a crewed base only shortens the delay for a vessel that can't reach a home station. A CommNet replacement can give a different path through `LightLagAPI.SetCommandPathProvider` (§4); LightLag then measures along that one. DishNet does, for its "Commands from: Nearest station" setting, where commands come from the nearest control source, a crewed base included.
 - **No connection:** with stock's "Require Signal for Control" on, the delay is infinite and nothing new can be sent. With it off, no delay applies.
 - **Local control:** the delay is 0.
 
@@ -53,7 +53,7 @@ CommNet only knows who can reach whom right now; nothing in KSP looks ahead. `Co
 
 ## 4. Public API (M4)
 
-`LightLagAPI` (`src/LightLag/API/LightLagAPI.cs`) is for other mods, first MechJebRTBridge's LightLag backend. It's stable: members are only added, and `ApiVersion` (now 1) goes up when they are. It's a plain static class, so a mod can call it by reflection to avoid a hard dependency.
+`LightLagAPI` (`src/LightLag/API/LightLagAPI.cs`) is for other mods, first MechJebRTBridge's LightLag backend. It's stable: members are only added. `ApiVersion` stays 1 (it isn't raised when members are added); a mod that needs a newer member looks it up by reflection. It's a plain static class, so a mod can call it by reflection to avoid a hard dependency.
 
 ```csharp
 public static class LightLagAPI
@@ -68,6 +68,7 @@ public static class LightLagAPI
     public static Guid QueueCommand(Guid vesselId, ConfigNode command);  // Guid.Empty if not queued
     public static bool IsQueued(Guid vesselId, Guid commandId);          // still on its way or held on board
     public static bool IsRunningCommand { get; }             // a queued command is running on board now
+    public static void SetCommandPathProvider(Func<Vessel, CommNet.CommPath> provider);  // null return or null provider: ControlPath
 }
 ```
 
@@ -76,6 +77,7 @@ public static class LightLagAPI
 - **Arrival:** `ExternalCommand` calls the method with a copy of the node when the command runs. Its return value is ignored (RemoteTech's means "stay active"); an exception is shown as the command failing.
 - **Cancel:** the player aborts it in the flight computer like any command; `IsQueued` turns false. There's no cancel call yet.
 - **Hooks:** commands run inside `CommandQueue.Process` in the physics frame, with `IsRunningCommand` true. A mod that delays calls with its own hooks should let calls through then, so a command that fires another one isn't delayed twice.
+- **Command path:** `SetCommandPathProvider` is for a CommNet replacement whose commands don't travel `ControlPath` (DishNet, first). The delay and the flight computer's hop-by-hop path both use `DelayService.CommandPath`: the provider's path, or `ControlPath` when there's no provider or it returns null. One provider at a time; if it throws, LightLag logs it, drops it and goes back to `ControlPath`.
 - **Dropped from the sketch:** a `CommandArrived` event. The callback is the arrival notice, and it survives a reload where an event subscription wouldn't.
 
 ## 5. Discrete commands and persistence

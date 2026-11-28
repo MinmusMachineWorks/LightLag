@@ -7,7 +7,7 @@ Instructions for AI coding agents (and humans) working in this repo.
 **LightLag** is a standalone KSP 1.12 mod. It adds RemoteTech-style light-speed **signal delay** and a **command queue** on top of CommNet.
 
 **What it reads:** only what every CommNet implementation provides on `vessel.connection`:
-- `ControlPath` (its links and their endpoints);
+- `ControlPath` (its links and their endpoints), or the command path a CommNet replacement gives through `LightLagAPI.SetCommandPathProvider` (DishNet does);
 - `IsConnected`;
 - `GetControlLevel`.
 
@@ -35,7 +35,7 @@ Read these before changing anything:
 | Resolve an open question | `docs/DESIGN.md` (mark it decided and say what was chosen) |
 | Learn a non-obvious gotcha (KSP or CommNet internals, load order, another mod's behavior) | `docs/DESIGN.md` gotchas |
 | Change the build, dependencies, target framework, CI, or install layout | README "Building"/"Install", `ckan/metadata.json` (the dev metapackage follows it), and "Build & test" below |
-| Change the public API | `docs/DESIGN.md` API section, and tell the user: MechJebRTBridge's LightLag backend depends on it |
+| Change the public API | `docs/DESIGN.md` API section, and tell the user: MechJebRTBridge's LightLag backend and DishNet's command-path hook depend on it |
 | Add or change a `[LightLag]` log line the tests match, or a test | `tests/LightLag.Tests` and the table in `tests/README.md` |
 
 **Also:**
@@ -50,10 +50,10 @@ src/LightLag/                 LightLag.dll
   Bootstrap.cs                KSPAddon(Instantly): applies Harmony patches, each in its own try/catch
   Settings.cs                 LightLagParams: difficulty settings, in stock CommNet's section
   Log.cs                      [LightLag]-prefixed logging
-  Delay/DelayService.cs       delay from vessel.connection.ControlPath; Applies(), GetDelay(), Format()
+  Delay/DelayService.cs       delay along CommandPath() (a provider's path, else ControlPath); Applies(), GetDelay(), Format()
   Delay/LocalControl.cs       EVA or CommNet's Kerbal control flag: no delay
   Delay/ContactPredictor.cs   estimated next contact (no signal) or signal loss, from stock CommNet's link rules at future positions
-  API/LightLagAPI.cs          public API for other mods (MechJebRTBridge): delay, connection, QueueCommand, IsQueued
+  API/LightLagAPI.cs          public API for other mods (MechJebRTBridge, DishNet): delay, connection, QueueCommand, IsQueued, SetCommandPathProvider
   Vessel/LightLagVessel.cs    VesselModule on loaded vessels: FlyByWireDelay first in OnPreAutopilotUpdate; queue, extra delay, save
   Input/FlyByWireDelay.cs     queues the player's ctrlState and replays it after the delay
   Input/PlayerInput.cs        player context: set around the player's entry points by Harmony

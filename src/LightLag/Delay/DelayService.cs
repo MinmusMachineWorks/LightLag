@@ -3,11 +3,39 @@ using CommNet;
 namespace LightLag
 {
     /// <summary>
-    /// Signal delay for a vessel, read from CommNet's control path. Works with any CommNet
-    /// implementation that fills <c>vessel.connection</c> (stock, RealAntennas).
+    /// Signal delay for a vessel, read from the path commands travel: CommNet's control path,
+    /// or the path a CommNet replacement gives through <see cref="CommandPathProvider"/>. Works
+    /// with any CommNet implementation that fills <c>vessel.connection</c> (stock, RealAntennas,
+    /// DishNet).
     /// </summary>
     public static class DelayService
     {
+        /// <summary>Set through <see cref="LightLagAPI.SetCommandPathProvider"/>; null uses <c>ControlPath</c>.</summary>
+        internal static System.Func<Vessel, CommPath> CommandPathProvider;
+
+        /// <summary>
+        /// The path commands to the vessel travel: the provider's, if one is set and returns a
+        /// path, otherwise <c>ControlPath</c>. Null with no connection module.
+        /// </summary>
+        public static CommPath CommandPath(Vessel vessel)
+        {
+            if (vessel?.connection == null) return null;
+            if (CommandPathProvider != null)
+            {
+                try
+                {
+                    CommPath path = CommandPathProvider(vessel);
+                    if (path != null) return path;
+                }
+                catch (System.Exception e)
+                {
+                    Log.Error($"command path provider failed, using ControlPath: {e}");
+                    CommandPathProvider = null;
+                }
+            }
+            return vessel.connection.ControlPath;
+        }
+
         /// <summary>Speed of light in m/s, before the settings multiplier.</summary>
         public const double SpeedOfLight = 299792458.0;
 
@@ -45,7 +73,7 @@ namespace LightLag
         }
 
         /// <summary>
-        /// Seconds until a command sent now reaches the vessel: one way, along the control path.
+        /// Seconds until a command sent now reaches the vessel: one way, along <see cref="CommandPath"/>.
         /// 0 when delay doesn't apply (including no signal with "Require Signal for Control" off),
         /// <see cref="double.PositiveInfinity"/> when there's no connection and a signal is required.
         /// </summary>
@@ -55,7 +83,7 @@ namespace LightLag
             CommNetVessel connection = vessel.connection;
             if (!connection.IsConnected) return double.PositiveInfinity;
 
-            double meters = PathLength(connection.ControlPath);
+            double meters = PathLength(CommandPath(vessel));
             LightLagParams settings = LightLagParams.Current;
             return meters / (SpeedOfLight * settings.lightSpeedMultiplier);
         }

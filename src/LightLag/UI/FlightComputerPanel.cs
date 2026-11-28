@@ -222,7 +222,7 @@ namespace LightLag
 
         private void SetPath(Vessel vessel, bool show)
         {
-            CommNet.CommPath path = show ? vessel.connection?.ControlPath : null;
+            CommNet.CommPath path = show ? DelayService.CommandPath(vessel) : null;
             bool any = path != null && path.Count > 0;
             _path.gameObject.SetActive(any);
             _distance.gameObject.SetActive(any);

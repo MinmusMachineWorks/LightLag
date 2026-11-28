@@ -3,9 +3,9 @@ using System;
 namespace LightLag
 {
     /// <summary>
-    /// LightLag's API for other mods, such as MechJebRTBridge. It's stable: members are only
-    /// added, and <see cref="ApiVersion"/> goes up when they are. A mod that doesn't want a
-    /// hard dependency can call it by reflection on <c>LightLag.LightLagAPI</c>.
+    /// LightLag's API for other mods, such as MechJebRTBridge and DishNet. It's stable: members
+    /// are only added. A mod that doesn't want a hard dependency can call it by reflection on
+    /// <c>LightLag.LightLagAPI</c>, and check for a newer member by looking it up.
     ///
     /// <para><b>Sending a command:</b> check <see cref="Applies"/>; if commands to the vessel
     /// aren't delayed, run yours at once. Otherwise check <see cref="IsConnected"/>: with no
@@ -21,7 +21,7 @@ namespace LightLag
     /// </summary>
     public static class LightLagAPI
     {
-        /// <summary>1: the members below.</summary>
+        /// <summary>1. It isn't raised when members are added.</summary>
         public const int ApiVersion = 1;
 
         /// <summary>Light-speed delay is on in this game and CommNet is running.</summary>
@@ -97,6 +97,15 @@ namespace LightLag
 
         /// <summary>True while LightLag runs a queued command on board (see the class notes on hooks).</summary>
         public static bool IsRunningCommand => CommandQueue.Running;
+
+        /// <summary>
+        /// Lets a CommNet replacement say which path commands to a vessel travel, when that isn't
+        /// <c>ControlPath</c> (DishNet's "Commands from: Nearest station"). LightLag measures the
+        /// delay, and draws the flight computer's path, along what the provider returns; a null
+        /// return means <c>ControlPath</c>. One provider at a time: a later call replaces it, and
+        /// null removes it.
+        /// </summary>
+        public static void SetCommandPathProvider(Func<Vessel, CommNet.CommPath> provider) => DelayService.CommandPathProvider = provider;
 
         private static Vessel Find(Guid vesselId) => vesselId == Guid.Empty ? null : FlightGlobals.FindVessel(vesselId);
     }
