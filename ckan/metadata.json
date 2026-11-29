@@ -2,7 +2,7 @@
   "spec_version": "v1.4",
   "identifier": "LightLag",
   "name": "LightLag",
-  "abstract": "Light-speed signal delay and a command queue for CommNet probes. Works with stock CommNet and RealAntennas",
+  "abstract": "Light-speed signal delay and a command queue for CommNet probes. Works with stock CommNet, DishNet and RealAntennas",
   "author": [
     "Machine-Maker"
   ],
@@ -15,6 +15,11 @@
     }
   ],
   "recommends": [
+    {
+      "name": "DishNet"
+    }
+  ],
+  "suggests": [
     {
       "name": "RealAntennas"
     }

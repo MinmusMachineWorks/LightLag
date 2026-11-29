@@ -3,7 +3,8 @@
 Light-speed signal delay and a command queue for KSP 1.12, built on CommNet. Commands you send an uncrewed probe arrive after the signal crosses its control path, the way RemoteTech's delay works, but without replacing CommNet.
 
 - **Stock CommNet:** works on its own. Stock's connection rules, "Require Signal for Control", plasma blackout and probe control points (crewed pods that can fly probes) all still apply.
-- **RealAntennas (recommended):** RealAntennas provides dishes, pointing and real signal strength. LightLag only adds the delay and the queue on top.
+- **DishNet (recommended):** the owner's RemoteTech-style CommNet replacement (dishes with cones and targets, networks, ground stations by Tracking Station level). It gives LightLag its command path, and its target picker shows a pick on its way through LightLag's queue.
+- **RealAntennas (also works):** RealAntennas provides dishes, pointing and real signal strength. LightLag only adds the delay and the queue on top.
 
 **Status: milestones M1–M3 code done and partly checked in game; M4 (the API for other mods) under way.** Steering, translation, throttle, wheel and trim input to an uncrewed vessel are delayed. Staging, action groups, SAS and RCS toggles, SAS modes and part-menu buttons and controls go through a command queue you can inspect and cancel from. See [docs/DESIGN.md](docs/DESIGN.md) for the plan and [docs/COVERAGE.md](docs/COVERAGE.md) for which inputs are covered.
 
@@ -93,7 +94,7 @@ dotnet build LightLag.sln -c Release
 python3 tools/dev_ckan.py
 ```
 
-This writes `ckan/LightLag-dev.ckan` (gitignored). It carries LightLag's relations from `ckan/metadata.json` (requires Harmony2, recommends RealAntennas, conflicts with RemoteTech and SignalDelay) and installs no files. Install it once in the CKAN GUI with **File → Install from .ckan…**. CKAN then installs and keeps the dependencies, offers the recommendations, and refuses conflicting mods, while each build copies the latest LightLag in.
+This writes `ckan/LightLag-dev.ckan` (gitignored). It carries LightLag's relations from `ckan/metadata.json` (requires Harmony2, recommends DishNet, suggests RealAntennas, conflicts with RemoteTech and SignalDelay) and installs no files. Install it once in the CKAN GUI with **File → Install from .ckan…**. CKAN then installs and keeps the dependencies, offers the recommendations, and refuses conflicting mods, while each build copies the latest LightLag in.
 
 - **From the command line:** with the CKAN GUI closed, `python3 tools/dev_ckan.py --gamedir "<KSP folder>"` also installs it. Recommended mods aren't pulled in this way.
 - **After `ckan/metadata.json` changes:** run the script again and install the new file. Its version only goes up when the metadata changes.
