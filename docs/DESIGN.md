@@ -67,6 +67,7 @@ public static class LightLagAPI
     public static double GetExtraDelay(Guid vesselId);       // the player's extra delay for the vessel
     public static Guid QueueCommand(Guid vesselId, ConfigNode command);  // Guid.Empty if not queued
     public static bool IsQueued(Guid vesselId, Guid commandId);          // still on its way or held on board
+    public static ConfigNode[] GetQueue(Guid vesselId);                  // the queued commands, as saved, in run order
     public static bool IsRunningCommand { get; }             // a queued command is running on board now
     public static void SetCommandPathProvider(Func<Vessel, CommNet.CommPath> provider);  // null return or null provider: ControlPath
 }
@@ -76,6 +77,7 @@ public static class LightLagAPI
 - **The node:** RemoteTech's `QueueCommandToFlightComputer` keys, so one node serves both. `ReflectionType` (assembly-qualified or full name) and `ReflectionPopMethod`, a public static method taking one `ConfigNode`, are required; `QueueLabel` is shown in the flight computer, `Executor` (the mod's name) when there's no label; anything else is the caller's. RemoteTech's `ReflectionExecuteMethod` and `ReflectionAbortMethod` aren't used: LightLag has no active commands that run each frame.
 - **Arrival:** `ExternalCommand` calls the method with a copy of the node when the command runs. Its return value is ignored (RemoteTech's means "stay active"); an exception is shown as the command failing.
 - **Cancel:** the player aborts it in the flight computer like any command; `IsQueued` turns false. There's no cancel call yet.
+- **Reading the queue:** `GetQueue` returns a copy of each queued command (any kind, not only the caller's) as the `COMMAND` node it's saved as: `type`, `sent`, `arrival`, `execute`, `cancelArrival` while an abort is on its way, `text` (the flight computer's label), then the command's own keys. A window rule's call (`Method`) has `class`, `method`, an `ARG` per parameter (`type`, and `value` for a simple one) and `TARGET` (`part` persistentId, `module` index, `moduleClass`). DishNet reads it to show a pick on its way in its target picker (added 2026-11-28).
 - **Hooks:** commands run inside `CommandQueue.Process` in the physics frame, with `IsRunningCommand` true. A mod that delays calls with its own hooks should let calls through then, so a command that fires another one isn't delayed twice.
 - **Command path:** `SetCommandPathProvider` is for a CommNet replacement whose commands don't travel `ControlPath` (DishNet, first). The delay and the flight computer's hop-by-hop path both use `DelayService.CommandPath`: the provider's path, or `ControlPath` when there's no provider or it returns null. One provider at a time; if it throws, LightLag logs it, drops it and goes back to `ControlPath`.
 - **Dropped from the sketch:** a `CommandArrived` event. The callback is the arrival notice, and it survives a reload where an event subscription wouldn't.

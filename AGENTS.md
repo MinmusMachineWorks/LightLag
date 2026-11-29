@@ -53,7 +53,7 @@ src/LightLag/                 LightLag.dll
   Delay/DelayService.cs       delay along CommandPath() (a provider's path, else ControlPath); Applies(), GetDelay(), Format()
   Delay/LocalControl.cs       EVA or CommNet's Kerbal control flag: no delay
   Delay/ContactPredictor.cs   estimated next contact (no signal) or signal loss, from stock CommNet's link rules at future positions
-  API/LightLagAPI.cs          public API for other mods (MechJebRTBridge, DishNet): delay, connection, QueueCommand, IsQueued, SetCommandPathProvider
+  API/LightLagAPI.cs          public API for other mods (MechJebRTBridge, DishNet): delay, connection, QueueCommand, IsQueued, GetQueue, SetCommandPathProvider
   Vessel/LightLagVessel.cs    VesselModule on loaded vessels: FlyByWireDelay first in OnPreAutopilotUpdate; queue, extra delay, save
   Input/FlyByWireDelay.cs     queues the player's ctrlState and replays it after the delay
   Input/PlayerInput.cs        player context: set around the player's entry points by Harmony

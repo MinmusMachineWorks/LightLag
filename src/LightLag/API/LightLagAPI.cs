@@ -95,6 +95,35 @@ namespace LightLag
             return false;
         }
 
+        /// <summary>
+        /// The vessel's queued commands, in the order they run, each as LightLag saves it: a
+        /// <c>COMMAND</c> node with <c>type</c> (<c>Method</c> for a call a window rule delayed,
+        /// <c>External</c> for one queued through <see cref="QueueCommand"/>, and so on),
+        /// <c>sent</c>, <c>arrival</c> and <c>execute</c> (UT; execute is later than arrival with
+        /// an extra delay), <c>cancelArrival</c> when an abort is on its way, <c>text</c> (what the
+        /// flight computer shows), then the command's own keys. A <c>Method</c> command has
+        /// <c>class</c> and <c>method</c>, an <c>ARG</c> node per parameter (<c>type</c>, and
+        /// <c>value</c> for a simple one), and a <c>TARGET</c> node naming its part module
+        /// (<c>part</c>, the part's <c>persistentId</c>; <c>module</c>, its index in the part's modules; <c>moduleClass</c>).
+        /// The nodes are copies, so changing them changes nothing. Empty for a vessel LightLag
+        /// doesn't know.
+        /// </summary>
+        public static ConfigNode[] GetQueue(Guid vesselId)
+        {
+            LightLagVessel module = LightLagVessel.For(Find(vesselId));
+            if (module == null) return new ConfigNode[0];
+            var nodes = new ConfigNode[module.Queue.Count];
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                QueuedCommand command = module.Queue.Commands[i];
+                var node = new ConfigNode("COMMAND");
+                command.Save(node);
+                node.AddValue("text", command.Label);
+                nodes[i] = node;
+            }
+            return nodes;
+        }
+
         /// <summary>True while LightLag runs a queued command on board (see the class notes on hooks).</summary>
         public static bool IsRunningCommand => CommandQueue.Running;
 
