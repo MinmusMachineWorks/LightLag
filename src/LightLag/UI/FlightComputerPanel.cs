@@ -30,6 +30,7 @@ namespace LightLag
     internal class FlightComputerPanel
     {
         private const string InputLock = "LightLag_FlightComputer";
+        private readonly ClickBlock _clicks = new ClickBlock("LightLag_FlightComputer_Clicks");
         private const float Width = 380f;
 
         internal static readonly Color Green = new Color(0.49f, 1f, 0.54f);
@@ -101,13 +102,18 @@ namespace LightLag
         public void Destroy()
         {
             InputLockManager.RemoveControlLock(InputLock);
+            _clicks.Release();
             if (_root != null) UnityEngine.Object.Destroy(_root);
             _root = null;
         }
 
-        /// <summary>Every frame: typing in the extra delay field mustn't stage the vessel or toggle its groups.</summary>
+        /// <summary>
+        /// Every frame: typing in the extra delay field mustn't stage the vessel or toggle its groups,
+        /// and a click on the panel mustn't reach the map's orbit under it (<see cref="ClickBlock"/>).
+        /// </summary>
         public void UpdateLock()
         {
+            _clicks.Update(_rect);
             if (Visible && _extra != null && _extra.isFocused)
                 InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT, InputLock);
             else
@@ -419,6 +425,9 @@ namespace LightLag
 
         private static bool IsMono(TMP_FontAsset font) => font.name.IndexOf("mono", StringComparison.OrdinalIgnoreCase) >= 0;
 
+        /// <summary>The characters past ASCII the panel draws: the hop dashes, the abort ×, the ∞ of no signal, the bar's ·.</summary>
+        private const string Symbols = "—×∞·";
+
         /// <summary>A monospace font if the game has one loaded, else the default.</summary>
         private static TMP_FontAsset FindFont()
         {
@@ -426,7 +435,32 @@ namespace LightLag
             TMP_FontAsset mono = fonts.FirstOrDefault(IsMono);
             TMP_FontAsset font = mono ?? UnityEngine.Object.FindObjectOfType<KSP.UI.Screens.Flight.METDisplay>()?.text?.font ?? TMP_Settings.defaultFontAsset;
             Log.Info($"flight computer: font {font?.name ?? "none"} (of {fonts.Length} loaded{(mono == null ? ", none monospace" : "")})");
+            if (mono != null) AddFallbacks(mono, fonts);
             return font;
+        }
+
+        /// <summary>
+        /// KSP's monospace font lacks some of <see cref="Symbols"/>, which then draw as a missing
+        /// glyph box: for each, a loaded font that has it (the default first) joins the monospace
+        /// font's fallbacks, which TextMeshPro searches before its own. The font asset is shared,
+        /// so DishNet's panels, which use the same font, get the same fallbacks.
+        /// </summary>
+        private static void AddFallbacks(TMP_FontAsset font, TMP_FontAsset[] fonts)
+        {
+            IEnumerable<TMP_FontAsset> donors = new[] { TMP_Settings.defaultFontAsset }.Concat(fonts).Where(f => f != null && f != font);
+            foreach (char c in Symbols)
+            {
+                if (TMP_FontUtilities.SearchForGlyph(font, c, out TMP_Glyph _) != null) continue;
+                TMP_FontAsset donor = donors.FirstOrDefault(f => f.characterDictionary != null && f.characterDictionary.ContainsKey(c));
+                if (donor == null)
+                {
+                    Log.Info($"flight computer: no loaded font has '{c}' (U+{(int)c:X4})");
+                    continue;
+                }
+                if (font.fallbackFontAssets == null) font.fallbackFontAssets = new List<TMP_FontAsset>();
+                font.fallbackFontAssets.Add(donor);
+                Log.Info($"flight computer: font {font.name} lacks '{c}' (U+{(int)c:X4}), falling back to {donor.name}");
+            }
         }
 
         private static GameObject Group(string name, Transform parent)

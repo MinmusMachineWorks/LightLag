@@ -73,6 +73,7 @@ src/LightLag/                 LightLag.dll
   UI/DelayStatus.cs           the active vessel's delay state as short and long text
   UI/FlightComputerPanel.cs   flight computer (uGUI console): control path, input in flight, queue with abort, extra delay
   UI/Messages.cs              on-screen messages
+  UI/ClickBlock.cs            a MAP_UI lock while the pointer is over the flight computer, so map clicks don't reach the orbit under it
 docs/DESIGN.md                design, decisions, gotchas, milestones
 docs/COVERAGE.md              input coverage matrix
 docs/PART_MENUS.md            which part-menu buttons and controls are delayed, and why
