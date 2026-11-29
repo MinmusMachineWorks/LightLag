@@ -29,16 +29,26 @@ namespace LightLag
     /// patch). If the model disagrees with CommNet at its last rebuild (it sees a path during
     /// plasma blackout, say), something outside it decides the signal, so there's no estimate.</para>
     ///
-    /// <para><b>Stock CommNet only.</b> In RealAntennas mode (RealAntennas loaded) it's off,
-    /// and so on any other network that replaces stock's: their links follow other rules.
-    /// RealAntennas gets its own model with the adapter (docs/DESIGN.md, Q9).</para>
+    /// <para><b>A replacement's own link rule:</b> a CommNet replacement that gives its link
+    /// model (<see cref="LightLagAPI.SetLinkModelProvider"/>, as DishNet does) is covered with
+    /// that in place of stock's range rule: each node's omni and dishes (range, cone, target) are
+    /// read once at the start of a search, and a pair's range at each moment is the provider's
+    /// answer for the longest dish at each end that sees the other then (its target, or inside
+    /// the cone centered on where the target is then). A dish aimed at a network keeps the
+    /// member it aims at now. Occlusion and the path rules stay as above.</para>
+    ///
+    /// <para><b>Otherwise stock CommNet only.</b> In RealAntennas mode (RealAntennas loaded) it's
+    /// off, and so on any other network that replaces stock's and gives no link model: their
+    /// links follow other rules. RealAntennas gets its own model with the adapter (docs/DESIGN.md, Q9).</para>
     ///
     /// <para><b>Search:</b> steps forward up to a horizon (two of the vessel's orbits or its
     /// body's days, from an hour up to 50 days), then bisects the first change to the second.
     /// Each step is short enough that no link can change within it: for every pair of nodes the
     /// path could use, it takes how far the pair is from changing (range left, or clearance over
     /// each body) over how fast that can change (their relative speed), and steps half the
-    /// smallest such time. So a short gap or window between two steps isn't missed. Steps are
+    /// smallest such time (with a provider's link model, also how far each dish's cone edge is
+    /// from the other end, in angle, over how fast that angle can change). So a short gap or
+    /// window between two steps isn't missed. Steps are
     /// at most 1/600 of the horizon, and at least a second (or 1/20000 of the horizon). It runs
     /// for about a millisecond per frame so it doesn't stall the game, and starts over every few
     /// seconds of real time, keeping the last answer until the new one is ready.</para>
@@ -55,7 +65,7 @@ namespace LightLag
         {
             /// <summary>Not searched yet, or the model disagrees with CommNet.</summary>
             Unknown,
-            /// <summary>Off: the setting is off, RealAntennas mode, or another CommNet the model doesn't cover. Nothing is shown.</summary>
+            /// <summary>Off: the setting is off, RealAntennas mode, or another CommNet that gives no link model. Nothing is shown.</summary>
             Off,
             Found,
             NotFound,
@@ -91,6 +101,21 @@ namespace LightLag
             public double Lat, Lon, Alt;
             public bool Relay, Target, MultiHop;
             public Vector3d Position, Velocity;
+            /// <summary>With a provider's link model: the omni's range and the dishes (null under stock's rule).</summary>
+            public double Omni, LongestDish;
+            public List<NodeDish> Dishes;
+        }
+
+        /// <summary>A dish, from a provider's link model.</summary>
+        private sealed class NodeDish
+        {
+            public double Range, CosHalfAngle, HalfAngle;
+            /// <summary>The node it targets (it always sees it, and its cone is centered on it), or null.</summary>
+            public Node TargetNode;
+            /// <summary>The body its cone is centered on, or null.</summary>
+            public Occluder TargetBody;
+            public Guid TargetVessel;
+            public string TargetStation, TargetBodyName;
         }
 
         private sealed class Occluder
@@ -138,8 +163,24 @@ namespace LightLag
         internal static bool RealAntennasMode =>
             _realAntennas ?? (_realAntennas = AssemblyLoader.loadedAssemblies.Any(a => a.name == "RealAntennas")).Value;
 
-        /// <summary>The model covers stock's own network only, and never in RealAntennas mode.</summary>
-        private static bool Covers(CommNetwork network) => !RealAntennasMode && network.GetType() == typeof(CommNetwork);
+        // A CommNet replacement's link model (LightLagAPI.SetLinkModelProvider); null for stock's rule.
+        internal static Func<CommNode, ConfigNode> ProvidedAntennas;
+        internal static Func<double, double, double, double, double> ProvidedRange;
+        private static bool _loggedProviderError;
+
+        /// <summary>With a provider's link model, read at the start of this search.</summary>
+        private bool _provided;
+        private Func<CommNode, ConfigNode> _antennas;
+        private Func<double, double, double, double, double> _range;
+
+        private static bool Provided => ProvidedAntennas != null && ProvidedRange != null;
+
+        /// <summary>
+        /// The model covers a network whose replacement gives its link model, and otherwise
+        /// stock's own network only, never in RealAntennas mode.
+        /// </summary>
+        private static bool Covers(CommNetwork network) =>
+            Provided || (!RealAntennasMode && network.GetType() == typeof(CommNetwork));
         private Guid _loggedUnknown;
 
         /// <summary>Clears the answer, as when delay stops applying.</summary>
@@ -214,7 +255,7 @@ namespace LightLag
             {
                 if (!_loggedOff)
                     Log.Info(RealAntennasMode ? "signal estimate: off in RealAntennas mode"
-                                              : $"signal estimate: off on {network.GetType().FullName}");
+                                              : $"signal estimate: off on {network.GetType().FullName}, which gives no link model");
                 _loggedOff = true;
                 Result = Status.Off;
                 return;
@@ -317,6 +358,11 @@ namespace LightLag
         {
             _nodes.Clear();
             _start = null;
+            _antennas = ProvidedAntennas;
+            _range = ProvidedRange;
+            _provided = _antennas != null && _range != null;
+            var byVessel = new Dictionary<Guid, Node>();
+            var byStation = new Dictionary<string, Node>();
             var vesselFor = new Dictionary<CommNode, Vessel>();
             foreach (Vessel v in FlightGlobals.Vessels)
             {
@@ -333,7 +379,7 @@ namespace LightLag
             for (int i = 0; i < network.Count; i++)
             {
                 CommNode comm = network[i];
-                if (comm == null || comm.antennaRelay.power + comm.antennaTransmit.power <= 0) continue;
+                if (comm == null) continue;
                 var node = new Node
                 {
                     Comm = comm,
@@ -341,6 +387,11 @@ namespace LightLag
                     Target = comm.isControlSource,
                     MultiHop = comm.isControlSourceMultiHop,
                 };
+                if (_provided)
+                {
+                    if (!ReadAntennas(node)) continue;
+                }
+                else if (comm.antennaRelay.power + comm.antennaTransmit.power <= 0) continue;
                 if (vesselFor.TryGetValue(comm, out Vessel owner))
                 {
                     node.Name = owner.GetDisplayName();
@@ -363,6 +414,8 @@ namespace LightLag
                 }
                 else continue; // neither a vessel nor a ground station: nothing to move it by
                 if (node.Body == null && node.Orbit == null) continue;
+                if (owner != null) byVessel[owner.id] = node;
+                else if (comm.name != null) byStation[comm.name] = node;
                 if (owner == vessel)
                 {
                     node.Target = false;
@@ -381,10 +434,20 @@ namespace LightLag
                 for (int j = i + 1; j < _nodes.Count; j++)
                 {
                     if (!(From(i) && To(j)) && !(From(j) && To(i))) continue;
-                    CommNode x = _nodes[i].Comm, y = _nodes[j].Comm;
-                    double reach = Math.Max(range.GetMaximumRange(x.antennaRelay.power, y.antennaRelay.power),
-                                   Math.Max(range.GetMaximumRange(x.antennaRelay.power, y.antennaTransmit.power),
-                                            range.GetMaximumRange(x.antennaTransmit.power, y.antennaRelay.power)));
+                    double reach;
+                    if (_provided)
+                    {
+                        // The most it could reach: each end's longest dish, as if it saw the other.
+                        Node p = _nodes[i], q = _nodes[j];
+                        reach = Range(p.Omni, p.LongestDish, q.Omni, q.LongestDish);
+                    }
+                    else
+                    {
+                        CommNode x = _nodes[i].Comm, y = _nodes[j].Comm;
+                        reach = Math.Max(range.GetMaximumRange(x.antennaRelay.power, y.antennaRelay.power),
+                                Math.Max(range.GetMaximumRange(x.antennaRelay.power, y.antennaTransmit.power),
+                                         range.GetMaximumRange(x.antennaTransmit.power, y.antennaRelay.power)));
+                    }
                     _pairs.Add(new Pair { A = i, B = j, Range = reach });
                 }
 
@@ -396,6 +459,131 @@ namespace LightLag
                 double radius = body.Radius * body.scaledRadiusHorizonMultiplier * multiplier;
                 if (radius > 0) _occluders.Add(new Occluder { Body = body, Radius = radius });
             }
+            if (_provided) ResolveTargets(byVessel, byStation);
+        }
+
+        /// <summary>
+        /// Reads <paramref name="node"/>'s antennas from the provider's link model. False when the
+        /// provider leaves it out (no node, or no antenna), or fails.
+        /// </summary>
+        private bool ReadAntennas(Node node)
+        {
+            ConfigNode antennas;
+            try { antennas = _antennas(node.Comm); }
+            catch (Exception e)
+            {
+                if (!_loggedProviderError) Log.Warn($"signal estimate: the link model provider failed: {e.Message}");
+                _loggedProviderError = true;
+                return false;
+            }
+            if (antennas == null) return false;
+            double omni = 0;
+            antennas.TryGetValue("omni", ref omni);
+            bool relay = true;
+            antennas.TryGetValue("relay", ref relay);
+            node.Omni = omni > 0 ? omni : 0;
+            node.Relay = relay;
+            node.Dishes = new List<NodeDish>();
+            node.LongestDish = 0;
+            foreach (ConfigNode d in antennas.GetNodes("DISH"))
+            {
+                double range = 0, cos = 1;
+                d.TryGetValue("range", ref range);
+                d.TryGetValue("cosHalfAngle", ref cos);
+                if (!(range > 0)) continue;
+                cos = Math.Max(-1.0, Math.Min(1.0, cos));
+                var dish = new NodeDish
+                {
+                    Range = range,
+                    CosHalfAngle = cos,
+                    HalfAngle = Math.Acos(cos),
+                    TargetStation = d.GetValue("station"),
+                    TargetBodyName = d.GetValue("body"),
+                };
+                d.TryGetValue("vessel", ref dish.TargetVessel);
+                node.Dishes.Add(dish);
+                if (range > node.LongestDish) node.LongestDish = range;
+            }
+            return node.Omni > 0 || node.Dishes.Count > 0;
+        }
+
+        /// <summary>Points each dish read from the link model at the node or body it names; one that names none in the model sees nothing.</summary>
+        private void ResolveTargets(Dictionary<Guid, Node> byVessel, Dictionary<string, Node> byStation)
+        {
+            foreach (Node node in _nodes)
+                foreach (NodeDish dish in node.Dishes)
+                {
+                    if (dish.TargetVessel != Guid.Empty) byVessel.TryGetValue(dish.TargetVessel, out dish.TargetNode);
+                    else if (dish.TargetStation != null) byStation.TryGetValue(dish.TargetStation, out dish.TargetNode);
+                    else if (dish.TargetBodyName != null)
+                        dish.TargetBody = _occluders.Find(o => o.Body.bodyName == dish.TargetBodyName || o.Body.name == dish.TargetBodyName);
+                }
+        }
+
+        /// <summary>The provider's range for a pair, given each end's omni and the dish it uses (0 for none).</summary>
+        private double Range(double omniA, double dishA, double omniB, double dishB)
+        {
+            try { return _range(omniA, dishA, omniB, dishB); }
+            catch (Exception e)
+            {
+                if (!_loggedProviderError) Log.Warn($"signal estimate: the link model provider failed: {e.Message}");
+                _loggedProviderError = true;
+                return 0;
+            }
+        }
+
+        /// <summary>The longest dish on <paramref name="self"/> that sees <paramref name="other"/> where they're placed; 0 with none.</summary>
+        private static double DishThatSees(Node self, Node other)
+        {
+            double best = 0;
+            foreach (NodeDish dish in self.Dishes)
+                if (dish.Range > best && Sees(dish, self, other)) best = dish.Range;
+            return best;
+        }
+
+        /// <summary>A dish sees the node it targets, and any node inside the cone centered on its target.</summary>
+        private static bool Sees(NodeDish dish, Node self, Node other)
+        {
+            if (dish.TargetNode == other) return true;
+            if (!Center(dish, out Vector3d center, out _)) return false;
+            Vector3d u = center - self.Position, t = other.Position - self.Position;
+            double lengths = u.magnitude * t.magnitude;
+            return lengths > 0 && Vector3d.Dot(u, t) / lengths >= dish.CosHalfAngle;
+        }
+
+        private static bool Center(NodeDish dish, out Vector3d position, out Vector3d velocity)
+        {
+            if (dish.TargetNode != null) { position = dish.TargetNode.Position; velocity = dish.TargetNode.Velocity; return true; }
+            if (dish.TargetBody != null) { position = dish.TargetBody.Position; velocity = dish.TargetBody.Velocity; return true; }
+            position = velocity = Vector3d.zero;
+            return false;
+        }
+
+        /// <summary>The pair's range where they're placed, under the provider's link model.</summary>
+        private double ProvidedPairRange(Node a, Node b) => Range(a.Omni, DishThatSees(a, b), b.Omni, DishThatSees(b, a));
+
+        /// <summary>
+        /// How long before one of <paramref name="self"/>'s dishes could start or stop seeing
+        /// <paramref name="other"/>: the angle between the other end and the cone's edge over how
+        /// fast the two directions can turn (relative speed over distance, for each). A dish that
+        /// can't give the pair more range than <paramref name="self"/>'s omni doesn't count.
+        /// </summary>
+        private double ConeTime(Node self, Node other)
+        {
+            double safe = double.MaxValue;
+            double without = Range(self.Omni, 0, other.Omni, other.LongestDish);
+            foreach (NodeDish dish in self.Dishes)
+            {
+                if (dish.TargetNode == other || !(Range(self.Omni, dish.Range, other.Omni, other.LongestDish) > without)) continue;
+                if (!Center(dish, out Vector3d center, out Vector3d centerVelocity)) continue;
+                Vector3d u = center - self.Position, t = other.Position - self.Position;
+                double ul = u.magnitude, tl = t.magnitude;
+                if (!(ul > 0) || !(tl > 0)) continue;
+                double cos = Math.Max(-1.0, Math.Min(1.0, Vector3d.Dot(u, t) / (ul * tl)));
+                double turn = (centerVelocity - self.Velocity).magnitude / ul + (other.Velocity - self.Velocity).magnitude / tl;
+                if (turn > 0) safe = Math.Min(safe, Math.Abs(Math.Acos(cos) - dish.HalfAngle) / turn);
+            }
+            return safe;
         }
 
         private bool From(int i) => i == 0 || (i > 0 && _nodes[i].Relay && !(_nodes[i].Target && _nodes[i].MultiHop));
@@ -476,7 +664,16 @@ namespace LightLag
             {
                 Node a = _nodes[pair.A], b = _nodes[pair.B];
                 double rate = (a.Velocity - b.Velocity).magnitude;
-                if (rate > 0) safe = Math.Min(safe, Math.Abs(pair.Range - (a.Position - b.Position).magnitude) / rate);
+                double distance = (a.Position - b.Position).magnitude;
+                double limit = pair.Range;
+                if (_provided && distance < pair.Range)
+                {
+                    // In reach of the longest dishes: the range is what the dishes that see each
+                    // other give now, until a cone edge passes one end.
+                    limit = ProvidedPairRange(a, b);
+                    safe = Math.Min(safe, Math.Min(ConeTime(a, b), ConeTime(b, a)));
+                }
+                if (rate > 0) safe = Math.Min(safe, Math.Abs(limit - distance) / rate);
                 foreach (Occluder occluder in _occluders)
                 {
                     // The segment's distance from the body changes no faster than its ends move relative to it.
@@ -528,12 +725,20 @@ namespace LightLag
         private bool Linked(Node a, Node b)
         {
             double sqrDistance = (a.Position - b.Position).sqrMagnitude;
-            IRangeModel range = CommNetScenario.RangeModel;
-            CommNode x = a.Comm, y = b.Comm;
-            if (!range.InRange(x.antennaRelay.power, y.antennaRelay.power, sqrDistance)
-                && !range.InRange(x.antennaRelay.power, y.antennaTransmit.power, sqrDistance)
-                && !range.InRange(x.antennaTransmit.power, y.antennaRelay.power, sqrDistance))
-                return false;
+            if (_provided)
+            {
+                double reach = ProvidedPairRange(a, b);
+                if (!(reach > 0) || sqrDistance >= reach * reach) return false;
+            }
+            else
+            {
+                IRangeModel range = CommNetScenario.RangeModel;
+                CommNode x = a.Comm, y = b.Comm;
+                if (!range.InRange(x.antennaRelay.power, y.antennaRelay.power, sqrDistance)
+                    && !range.InRange(x.antennaRelay.power, y.antennaTransmit.power, sqrDistance)
+                    && !range.InRange(x.antennaTransmit.power, y.antennaRelay.power, sqrDistance))
+                    return false;
+            }
             foreach (Occluder occluder in _occluders)
                 if (Clearance(occluder, a.Position, b.Position) < 0) return false;
             return true;

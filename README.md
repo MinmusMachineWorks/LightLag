@@ -25,7 +25,7 @@ The settings are under **Difficulty → Advanced**, next to stock CommNet's:
 | Speed of light multiplier | 1.00 | Above 1 shortens every delay; below 1 lengthens it |
 | Throttle on signal loss | Cut | Cut or hold an uncrewed vessel's throttle when it loses its signal. Only with stock's "Require Signal for Control" on |
 | Hide short commands (s) | 1.0 | Commands that run within this many seconds of being sent aren't listed in the flight computer or counted on the signal bar, so a short delay doesn't flash them up. They're still delayed. 0 shows every command |
-| Signal estimates | Off | The flight computer estimates the next contact or signal loss, with a Warp button. Stock CommNet only |
+| Signal estimates | Off | The flight computer estimates the next contact or signal loss, with a Warp button. Stock CommNet or DishNet |
 
 ## What you see in flight
 
@@ -45,7 +45,7 @@ Staging, action groups (custom 1–10, abort, gear, lights, brakes), SAS and RCS
 
 The **flight computer** (click the stopwatch on the signal bar) is LightLag's console for the active vessel: black glass, signal green, and amber for what's still on its way. Drag it by its title; it follows KSP's UI and app scale and hides with the UI (F2):
 - **Signal:** the delay, and the path commands travel hop by hop (CommNet's control path, or DishNet's command path): each relay or station, how far, and its share of the delay.
-- **Next contact or signal loss** (with the "Signal estimates" setting on): with no signal, when the vessel should get one back, and through which station or relay ("Next contact in about 12m 30s, via …"); with a signal, when it's expected to be lost ("Signal loss in about 25m 10s"). Or that neither is expected within the search (two orbits, or two days when landed, up to 50 days). It's an estimate: it assumes everything coasts on its current orbit, with no burns or staging, and leaves out plasma blackout and power running out. Stock CommNet only rechecks its links every few seconds (in time warp, every half-second of real time), so the signal bar can change a little after the estimated moment. It needs stock CommNet: with RealAntennas installed it's off, and the line isn't shown.
+- **Next contact or signal loss** (with the "Signal estimates" setting on): with no signal, when the vessel should get one back, and through which station or relay ("Next contact in about 12m 30s, via …"); with a signal, when it's expected to be lost ("Signal loss in about 25m 10s"). Or that neither is expected within the search (two orbits, or two days when landed, up to 50 days). It's an estimate: it assumes everything coasts on its current orbit, with no burns or staging, and leaves out plasma blackout and power running out. Stock CommNet only rechecks its links every few seconds (in time warp, every half-second of real time), so the signal bar can change a little after the estimated moment. It needs stock CommNet, or DishNet (which gives LightLag its dish and omni rules): with RealAntennas installed it's off, and the line isn't shown.
 - **Warp:** stock's warp-to, as the map's "Warp Here" uses. Next to the estimate it warps to 10 s before the contact, or before the loss with the delay plus 30 s to spare, so a last command sent then still arrives. On a queued command it warps to 10 s before the command runs.
 - **Stick and throttle:** how long until the last of your stick and throttle input arrives. It can't be cancelled.
 - **Countdowns:** when each command arrives and when it runs. Commands under "Hide short commands" aren't listed; they run as usual.

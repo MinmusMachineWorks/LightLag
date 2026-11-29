@@ -136,6 +136,33 @@ namespace LightLag
         /// </summary>
         public static void SetCommandPathProvider(Func<Vessel, CommNet.CommPath> provider) => DelayService.CommandPathProvider = provider;
 
+        /// <summary>
+        /// Lets a CommNet replacement give the signal estimate (next contact or loss) its link rule,
+        /// so the estimate covers its network (stock's own rule covers only stock's
+        /// <c>CommNetwork</c>). LightLag moves every node and body to future times and keeps
+        /// stock's occlusion and path rules; the provider says what each node can link with.
+        /// <list type="bullet">
+        /// <item><paramref name="antennas"/>: a node's antennas, read once at the start of each
+        /// search, as a node with <c>omni</c> (its omni's range in meters, 0 with none),
+        /// <c>relay</c> (whether paths can pass through it; true if left out) and a <c>DISH</c>
+        /// node per working dish: <c>range</c> (m), <c>cosHalfAngle</c> (the cosine of half its
+        /// cone) and its target, one of <c>vessel</c> (a vessel id), <c>station</c> (a ground
+        /// station's <c>CommNode.name</c>) or <c>body</c> (a body's name). A dish always sees the
+        /// vessel or station it targets, and any node inside its cone, centered on where the
+        /// target is at that time. Null leaves the node out.</item>
+        /// <item><paramref name="pairRange"/>: the range two nodes reach each other at, given
+        /// (omni A, dish A, omni B, dish B): each end's omni and the longest of its dishes that
+        /// sees the other end (0 for none). LightLag links them when they're closer than that
+        /// and no body is in the way.</item>
+        /// </list>
+        /// One provider at a time: a later call replaces it, and nulls remove it.
+        /// </summary>
+        public static void SetLinkModelProvider(Func<CommNet.CommNode, ConfigNode> antennas, Func<double, double, double, double, double> pairRange)
+        {
+            ContactPredictor.ProvidedAntennas = antennas;
+            ContactPredictor.ProvidedRange = pairRange;
+        }
+
         private static Vessel Find(Guid vesselId) => vesselId == Guid.Empty ? null : FlightGlobals.FindVessel(vesselId);
     }
 }
