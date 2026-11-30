@@ -10,7 +10,7 @@ Light-speed signal delay and a command queue for KSP 1.12, built on CommNet. Com
 
 ## Install
 
-Install through CKAN as `LightLag`, after adding the [Minmus Machine Works repository](https://github.com/MinmusMachineWorks/KSP-Mods-CKAN).
+Install through CKAN as `LightLag`, after adding the [Minmus Machine Works repository](https://github.com/MinmusMachineWorks/KSP-Mods-CKAN). Releases are `testing` until 1.0, so CKAN offers them only with `ckan stability set --mod LightLag testing` (or a testing tolerance for the instance).
 
 - **Requires:** Harmony2.
 - **Conflicts with:** RemoteTech and SignalDelay, which delay commands themselves.
