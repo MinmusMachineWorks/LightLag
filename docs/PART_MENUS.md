@@ -11,7 +11,7 @@ Every button (`KSPEvent`) and control (`KSPField` with a flight UI control) in t
 | Group | Stock | Mod set | Why |
 |---|---|---|---|
 | Your viewpoint | Control From Here (`ModuleCommand.MakeReference`, `KerbalSeat`/`ModuleDockingNode`/`ModuleGrappleNode.MakeReferenceTransform`), `ModuleCommand.ChangeControlPoint`, `Part.AimCamera`, `Part.ResetCamera` | EL `ELControlReference.MakeReference` | Picks the reference you fly and view from. The navball and SAS switch at once |
-| Windows and readouts | Review Data (`ModuleScienceExperiment`, `ModuleScienceContainer`), `ModuleKerbNetAccess.OpenKerbNet`, `ModuleRoboticController.OpenControllerEditor`, `ModuleFlightDisplay.ToggleGui`, `ModuleOrbitalScanner` overlay, color, resource and cutoff | SCANsat `reviewEvent`; Firespitter info, help and trim popups, launch-position logging; KAS winch and fuel GUIs; Konstruction's Konstructor, Dekonstructor and Konfabricator; MKS Orbital Logistics; EL Show/Hide/Rename UI; RealAntennas planning, targeting and debug | Opens or adjusts a display |
+| Windows and readouts | Review Data (`ModuleScienceExperiment`, `ModuleScienceContainer`), `ModuleKerbNetAccess.OpenKerbNet`, `ModuleRoboticController.OpenControllerEditor`, `ModuleFlightDisplay.ToggleGui`, `ModuleOrbitalScanner` overlay, color, resource and cutoff | SCANsat `reviewEvent`; Firespitter info, help and trim popups, launch-position logging; KAS winch and fuel GUIs; Konstruction's Konstructor, Dekonstructor and Konfabricator; MKS Orbital Logistics; EL Show/Hide/Rename UI; RealAntennas planning, targeting and debug; RealChute Toggle info | Opens or adjusts a display |
 | Names, targets and tallies | Rename Vessel, Rename Asteroid, Rename Comet, `ModuleGroundExpControl.SetVesselNaming`, Target Center of Mass (asteroids, comets) | MKS `ModuleColonyRewards.CheckRewards` | Bookkeeping, not the craft |
 | Cosmetic | `ModuleServiceModule.openCutaway` (field) | — | Visual only |
 
@@ -25,12 +25,15 @@ Everything not listed above, including:
 - **Separation and docking:** Decouple, Undock, Release, crossfeed, Make Primary Docking Node, Release Clamp.
 - **Science and comms:** Deploy and Reset on experiments, Transfer Data, Transmit Data, the Enviro sensor's Toggle Display (it powers the sensor), orbital surveys, Start Object Tracking.
 - **Crew and construction:** Transfer Crew, Level Up Crew, Autostrut, Rigid Attachment, Remove From Symmetry. They change the craft or its crew, so the order has to get there. A vessel with a pilot or probe-capable crew has local control and no delay anyway.
-- **Mods:** MKS converters and WOLF (Connect to Depot, routes, recipes), USI deploy, anchor and pulse-drive fuel, Konstruction magnets, pistons and welding, KAS winches and ports, SCANsat Start/Stop scan and Analyze Data, RealAntennas Disable antenna permanently.
+- **Mods:** MKS converters and WOLF (Connect to Depot, routes, recipes), USI deploy, anchor and pulse-drive fuel, Konstruction magnets, pistons and welding, KAS winches and ports, SCANsat Start/Stop scan and Analyze Data, RealAntennas Disable antenna permanently. Near Future Propulsion's power and efficiency sliders and Link/Unlink All Variable Engines, Cryo Tanks' Enable/Disable cooling, Near Future Exploration's reflector Extend/Retract, RealChute's Deploy, Cut, Arm and Disarm. RealChute's Repack shows only to a kerbal on EVA, who has local control.
+
+Deployable Engines, Cryo Engines, Kerbal Atomics and Near Future Construction add no flight buttons of their own (their parts use stock's and the modules above), so they have no `Rules/` file. Near Future Exploration's path buttons show only in the editor.
 
 ## Not covered (instant whatever the table says)
 
 - **Resource transfers:** part-menu resource flow and priority toggles (they don't use `SetFieldValue`), and KAS's fuel transfer window.
 - **Robotics sequence editing:** keyframes, length and presets in the robotics controller.
+- **RealChute's info window:** in flight, its predeployment altitude or pressure and deployment altitude sliders, and its copy-to-counterparts buttons, write the chute's settings directly in the window's draw code, with no method to delay.
 
 ## Windows
 
@@ -47,6 +50,7 @@ Opening a window is instant; the buttons inside it that command the vessel are d
 | Extraplanetary Launchpads | Build, pause, resume, cancel, restart, finish, release | Choosing a craft, renaming |
 | RealAntennas targeting | Picking a target | Target mode and sorting |
 | KAS fuel transfer | — (not covered yet) | |
+| RealChute info (Toggle info) | — (not covered: its sliders set fields directly) | Readouts |
 
 ## Differences from RemoteTech
 
