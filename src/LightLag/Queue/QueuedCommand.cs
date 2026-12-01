@@ -58,6 +58,7 @@ namespace LightLag
                 case PartEventCommand.Name: command = new PartEventCommand(); break;
                 case PartFieldCommand.Name: command = new PartFieldCommand(); break;
                 case ScienceCommand.Name: command = new ScienceCommand(); break;
+                case RelayCommand.Name: command = new RelayCommand(); break;
                 case MethodCommand.Name: command = new MethodCommand(); break;
                 case ExternalCommand.Name: command = new ExternalCommand(); break;
                 default: return null;

@@ -17,7 +17,8 @@ namespace LightLag
     /// <item>Part menus, in <see cref="PartMenuHooks"/>: <c>UIPartActionButton.OnClick</c> (player
     /// entry point), <c>BaseEvent.Invoke</c> (both overloads), <c>UIPartActionFieldItem.SetFieldValue</c>,
     /// <c>UIPartActionFloatEdit.Setup</c> (suppressed), <c>UIPartActionFloatRange.UpdateItem</c> (postfix).</item>
-    /// <item>The science results dialog, in <see cref="ScienceHooks"/>: <c>ExperimentsResultDialog.addPage</c>.</item>
+    /// <item>The science results dialog, in <see cref="ScienceHooks"/>: <c>ExperimentsResultDialog.addPage</c>;
+    /// with Science Relay loaded, its <c>transferToVessel</c> in <see cref="ScienceRelayHooks"/>.</item>
     /// <item>On-board control without a signal, in <see cref="OnBoardControl"/>: a postfix on
     /// <c>Vessel.FeedInputFeed</c>. Its per-method rules are applied at the main menu.</item>
     /// </list>
@@ -65,6 +66,8 @@ namespace LightLag
 
             Count(Patch(harmony, "KSP.UI.Screens.Flight.Dialogs.ExperimentsResultDialog:addPage",
                 prefix: new HarmonyMethod(typeof(ScienceHooks), nameof(ScienceHooks.AddPagePrefix))));
+            bool? relay = ScienceRelayHooks.Apply(harmony);
+            if (relay.HasValue) Count(relay.Value);
 
             Count(Patch(harmony, "Vessel:FeedInputFeed",
                 postfix: new HarmonyMethod(typeof(OnBoardControl), nameof(OnBoardControl.FeedInputFeedPostfix))));

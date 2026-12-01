@@ -61,11 +61,12 @@ src/LightLag/                 LightLag.dll
   Input/Hooks/CommandHooks.cs prefixes on staging, action groups and SAS modes; queue in player context
   Input/Hooks/PartMenuHooks.cs part-menu buttons and controls on the active vessel → part commands
   Input/Hooks/ScienceHooks.cs science results dialog: Transmit, Discard, Lab → ScienceCommand
+  Input/Hooks/ScienceRelayHooks.cs Science Relay's Transfer (by reflection, only when it's loaded) → RelayCommand
   Input/Hooks/WindowHooks.cs  prefixes on window commands from LIGHTLAG_WINDOW → MethodCommand
   Input/Windows.cs            reads LIGHTLAG_WINDOW nodes at the main menu and applies their patches
   Input/Exemptions.cs         part-menu exemptions: LIGHTLAG_EXEMPTIONS nodes, skip_delay/skip_control
   Queue/QueuedCommand.cs      a discrete command: sent, arrival and execute UTs, cancel, save/load
-  Queue/Commands/*.cs         StageCommand, ActionGroupCommand, SasModeCommand, PartEventCommand, PartFieldCommand, ScienceCommand, MethodCommand, ExternalCommand
+  Queue/Commands/*.cs         StageCommand, ActionGroupCommand, SasModeCommand, PartEventCommand, PartFieldCommand, ScienceCommand, RelayCommand, MethodCommand, ExternalCommand
   Queue/PartRef.cs            a saved part and module reference (persistentId, module index and class)
   Queue/CommandQueue.cs       a vessel's commands in run order; runs due ones, handles cancels; executing API commands and their stops
   Rules/SignalLoss.cs         stick centered, throttle cut or held, once in-flight input has arrived
