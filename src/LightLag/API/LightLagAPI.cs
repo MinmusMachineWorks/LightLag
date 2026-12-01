@@ -63,9 +63,24 @@ namespace LightLag
         /// <see cref="ConfigNode"/>. It's called with a copy of this node when the command runs
         /// on board. Its return value is ignored (RemoteTech's "stay active" bool means nothing
         /// here). To report a failure, throw: LightLag shows the message.</item>
-        /// <item><c>QueueLabel</c>: what the flight computer shows. <c>Executor</c>: your mod's
+        /// <item><c>QueueLabel</c>: what the flight computer shows, in KSP's font (keep to plain text:
+        /// a symbol such as → draws as a missing-glyph box). <c>Executor</c>: your mod's
         /// name, shown if there's no label and written to the log.</item>
-        /// <item>Anything else you need to run it, including after a reload.</item>
+        /// <item><c>ReflectionActiveMethod</c> (optional): a public static method on the same class
+        /// taking one <see cref="ConfigNode"/> and returning bool, for a command that starts
+        /// something lasting (an autopilot). After the command runs, LightLag keeps it in the
+        /// flight computer's Executing list while this returns true. It's called each physics
+        /// step with a copy of the node, while the vessel is loaded and off rails (from a second
+        /// after it comes off rails, so your mod has set up after a load), and should be cheap.
+        /// Return false when what the command started has ended, or was replaced by a newer
+        /// command of yours.</item>
+        /// <item><c>ReflectionStopMethod</c> (optional, with the active method): a public static
+        /// method taking one <see cref="ConfigNode"/>. The Executing row then has a Stop button:
+        /// the stop travels like a command (the signal delay, refused with no signal, at once
+        /// under local control), and when it arrives LightLag calls this with a copy of the node,
+        /// while <see cref="IsRunningCommand"/> is true, and drops the row.</item>
+        /// <item>Anything else you need to run it, including after a reload. Executing commands
+        /// are saved with the vessel too.</item>
         /// </list>
         /// The keys match RemoteTech's <c>QueueCommandToFlightComputer</c>, so the same node works for both.
         /// </summary>
@@ -92,6 +107,20 @@ namespace LightLag
             if (module == null || commandId == Guid.Empty) return false;
             foreach (QueuedCommand command in module.Queue.Commands)
                 if (command is ExternalCommand external && external.Id == commandId) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The command has run and is in the flight computer's Executing list: its node has a
+        /// <c>ReflectionActiveMethod</c> that still returns true, and no stop has arrived. False
+        /// for a vessel LightLag doesn't know or that isn't loaded.
+        /// </summary>
+        public static bool IsExecuting(Guid vesselId, Guid commandId)
+        {
+            LightLagVessel module = LightLagVessel.For(Find(vesselId));
+            if (module == null || commandId == Guid.Empty) return false;
+            foreach (ExternalCommand command in module.Queue.Executing)
+                if (command.Id == commandId) return true;
             return false;
         }
 
@@ -149,7 +178,10 @@ namespace LightLag
         /// cone) and its target, one of <c>vessel</c> (a vessel id), <c>station</c> (a ground
         /// station's <c>CommNode.name</c>) or <c>body</c> (a body's name). A dish always sees the
         /// vessel or station it targets, and any node inside its cone, centered on where the
-        /// target is at that time. Null leaves the node out.</item>
+        /// target is at that time. A dish aimed at a group that it re-aims within (a network) also
+        /// lists each member as a <c>member</c> value (a vessel id): it sees any of them, so the
+        /// estimate finds a link to whichever member comes into view, with its cone centered on
+        /// its <c>vessel</c> target if it names one. Null leaves the node out.</item>
         /// <item><paramref name="pairRange"/>: the range two nodes reach each other at, given
         /// (omni A, dish A, omni B, dish B): each end's omni and the longest of its dishes that
         /// sees the other end (0 for none). LightLag links them when they're closer than that

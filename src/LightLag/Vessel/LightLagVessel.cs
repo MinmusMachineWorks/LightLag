@@ -12,6 +12,9 @@ namespace LightLag
     /// <item>Holds the vessel's <see cref="CommandQueue"/> and extra delay, saved with the vessel
     /// (<c>VESSELMODULES</c> in the save), and runs due commands each physics frame while the
     /// vessel is off rails.</item>
+    /// <item>Watches the queue's executing commands: stops arriving, and (once the vessel has been
+    /// off rails for <see cref="Settle"/> seconds, so mods have set up after a load) asks each
+    /// mod whether its command is still active.</item>
     /// <item>Drops time warp before a queued command runs.</item>
     /// </list>
     /// Commands queued for a vessel that is then unloaded wait in the save; any that came due
@@ -22,6 +25,10 @@ namespace LightLag
         private FlyByWireDelay _input;
         private FlightInputCallback _callback;
         private bool _checkedOverdue;
+
+        /// <summary>Seconds off rails before executing commands are polled.</summary>
+        private const float Settle = 1f;
+        private float _offRailsSince = -1f;
 
         public FlyByWireDelay Input => _input;
 
@@ -50,7 +57,13 @@ namespace LightLag
         public void FixedUpdate()
         {
             EnsureFirst();
-            if (vessel == null || vessel.packed || Queue.Count == 0) return;
+            if (vessel == null || vessel.packed)
+            {
+                _offRailsSince = -1f;
+                return;
+            }
+            if (_offRailsSince < 0f) _offRailsSince = UnityEngine.Time.fixedTime;
+            if (!Queue.HasWork) return;
 
             double now = Planetarium.GetUniversalTime();
             if (!_checkedOverdue)
@@ -62,11 +75,12 @@ namespace LightLag
                     Messages.Post(KSP.Localization.Localizer.Format("#LightLag_Message_Overdue", overdue, vessel.vesselName));
             }
             Queue.Process(vessel, now);
+            Queue.ProcessExecuting(vessel, now, UnityEngine.Time.fixedTime - _offRailsSince >= Settle);
         }
 
         public void Update()
         {
-            if (vessel != null && Queue.Count > 0) WarpGuard.Check(Queue, Planetarium.GetUniversalTime());
+            if (vessel != null && Queue.HasWork) WarpGuard.Check(Queue, Planetarium.GetUniversalTime());
         }
 
         public void OnDisable() => Detach();

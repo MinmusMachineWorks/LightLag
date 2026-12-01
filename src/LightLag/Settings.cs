@@ -38,7 +38,7 @@ namespace LightLag
 
         /// <summary>Estimate the next contact or signal loss (<see cref="ContactPredictor"/>). Off by default: it's an estimate.</summary>
         [GameParameters.CustomParameterUI("#LightLag_Settings_SignalEstimates", toolTip = "#LightLag_Settings_SignalEstimates_Tip")]
-        public bool signalEstimates = false;
+        public bool signalEstimates = true;
 
         /// <summary>The current game's settings, or null outside a game.</summary>
         public static LightLagParams Current => HighLogic.CurrentGame?.Parameters.CustomParams<LightLagParams>();

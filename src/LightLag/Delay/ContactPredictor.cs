@@ -34,8 +34,10 @@ namespace LightLag
     /// that in place of stock's range rule: each node's omni and dishes (range, cone, target) are
     /// read once at the start of a search, and a pair's range at each moment is the provider's
     /// answer for the longest dish at each end that sees the other then (its target, or inside
-    /// the cone centered on where the target is then). A dish aimed at a network keeps the
-    /// member it aims at now. Occlusion and the path rules stay as above.</para>
+    /// the cone centered on where the target is then). A dish aimed at a network (its provider
+    /// lists the members) re-aims as the network does: it sees whichever member it can link to
+    /// then, with its cone centered on the member it aims at now, if any. Occlusion and the path
+    /// rules stay as above.</para>
     ///
     /// <para><b>Otherwise stock CommNet only.</b> In RealAntennas mode (RealAntennas loaded) it's
     /// off, and so on any other network that replaces stock's and gives no link model: their
@@ -86,7 +88,10 @@ namespace LightLag
         /// <summary>When the signal is expected to change (Found).</summary>
         public double ChangeUT { get; private set; }
         /// <summary>The control source reached first, for a contact (Found).</summary>
-        public string Via { get; private set; }
+        public string Via => ViaNode?.Name;
+        /// <summary>That control source's CommNet node, for its icon (Found, contact).</summary>
+        public CommNode ViaComm => ViaNode?.Comm;
+        private Node ViaNode { get; set; }
         /// <summary>How far ahead the search looked (NotFound).</summary>
         public double Horizon { get; private set; }
         /// <summary>A search is under way; <see cref="Result"/> is still the previous one.</summary>
@@ -116,6 +121,9 @@ namespace LightLag
             public Occluder TargetBody;
             public Guid TargetVessel;
             public string TargetStation, TargetBodyName;
+            /// <summary>A network dish's members, by vessel id: it re-aims at whichever it can link to.</summary>
+            public List<Guid> MemberIds;
+            public List<Node> Members;
         }
 
         private sealed class Occluder
@@ -145,7 +153,7 @@ namespace LightLag
         private double _now, _end, _step, _minStep, _maxStep, _t;
         private bool _searching, _connected;
         private float _restartAt;
-        private string _reachedVia;
+        private Node _reachedVia;
         private static bool _loggedOff;
         private static bool? _realAntennas;
 
@@ -199,7 +207,7 @@ namespace LightLag
         public void Update(Vessel vessel, bool connected)
         {
             Watch(CommNetNetwork.Instance?.CommNet);
-            if (!(LightLagParams.Current?.signalEstimates ?? false))
+            if (!(LightLagParams.Current?.signalEstimates ?? true))
             {
                 Reset();
                 Result = Status.Off;
@@ -273,7 +281,7 @@ namespace LightLag
             {
                 if (Result != Status.Unknown || _vesselId != _loggedUnknown)
                     Log.Info(_connected ? $"{What}: the model sees no path, though CommNet does; no estimate"
-                                        : $"{What}: the model sees a path to {_reachedVia}, so something else cuts the signal; no estimate");
+                                        : $"{What}: the model sees a path to {_reachedVia?.Name}, so something else cuts the signal; no estimate");
                 _loggedUnknown = _vesselId;
                 Result = Status.Unknown;
                 return;
@@ -308,12 +316,12 @@ namespace LightLag
         private void Finish(double ut)
         {
             _searching = false;
-            string via = _connected ? null : _reachedVia;
-            bool news = Result != Status.Found || Via != via || Math.Abs(ChangeUT - ut) > 60.0;
+            Node via = _connected ? null : _reachedVia;
+            bool news = Result != Status.Found || Via != via?.Name || Math.Abs(ChangeUT - ut) > 60.0;
             Result = Status.Found;
             ChangeUT = ut;
-            Via = via;
-            if (news) Log.Info($"{What}: in {DelayService.Format(Math.Max(0, ut - _now))}{(via != null ? " via " + via : "")} ({_nodes.Count} nodes)");
+            ViaNode = via;
+            if (news) Log.Info($"{What}: in {DelayService.Format(Math.Max(0, ut - _now))}{(via != null ? " via " + via.Name : "")} ({_nodes.Count} nodes)");
         }
 
         /// <summary>
@@ -341,7 +349,7 @@ namespace LightLag
         /// <summary>The first time in (<paramref name="before"/>, <paramref name="after"/>] the signal has changed, to within a second or so.</summary>
         private double Bisect(double before, double after)
         {
-            string via = _reachedVia;
+            Node via = _reachedVia;
             for (int i = 0; i < Bisections && after - before > 1.0; i++)
             {
                 double mid = (before + after) / 2.0;
@@ -501,6 +509,9 @@ namespace LightLag
                     TargetBodyName = d.GetValue("body"),
                 };
                 d.TryGetValue("vessel", ref dish.TargetVessel);
+                foreach (string member in d.GetValues("member"))
+                    if (Guid.TryParse(member, out Guid id))
+                        (dish.MemberIds ?? (dish.MemberIds = new List<Guid>())).Add(id);
                 node.Dishes.Add(dish);
                 if (range > node.LongestDish) node.LongestDish = range;
             }
@@ -513,6 +524,12 @@ namespace LightLag
             foreach (Node node in _nodes)
                 foreach (NodeDish dish in node.Dishes)
                 {
+                    if (dish.MemberIds != null)
+                    {
+                        dish.Members = new List<Node>();
+                        foreach (Guid id in dish.MemberIds)
+                            if (byVessel.TryGetValue(id, out Node member) && member != node) dish.Members.Add(member);
+                    }
                     if (dish.TargetVessel != Guid.Empty) byVessel.TryGetValue(dish.TargetVessel, out dish.TargetNode);
                     else if (dish.TargetStation != null) byStation.TryGetValue(dish.TargetStation, out dish.TargetNode);
                     else if (dish.TargetBodyName != null)
@@ -541,10 +558,13 @@ namespace LightLag
             return best;
         }
 
-        /// <summary>A dish sees the node it targets, and any node inside the cone centered on its target.</summary>
+        /// <summary>
+        /// A dish sees the node it targets, a member of the network it targets (it re-aims at
+        /// whichever it links to), and any node inside the cone centered on its target.
+        /// </summary>
         private static bool Sees(NodeDish dish, Node self, Node other)
         {
-            if (dish.TargetNode == other) return true;
+            if (dish.TargetNode == other || (dish.Members != null && dish.Members.Contains(other))) return true;
             if (!Center(dish, out Vector3d center, out _)) return false;
             Vector3d u = center - self.Position, t = other.Position - self.Position;
             double lengths = u.magnitude * t.magnitude;
@@ -574,7 +594,7 @@ namespace LightLag
             double without = Range(self.Omni, 0, other.Omni, other.LongestDish);
             foreach (NodeDish dish in self.Dishes)
             {
-                if (dish.TargetNode == other || !(Range(self.Omni, dish.Range, other.Omni, other.LongestDish) > without)) continue;
+                if (dish.TargetNode == other || (dish.Members != null && dish.Members.Contains(other)) || !(Range(self.Omni, dish.Range, other.Omni, other.LongestDish) > without)) continue;
                 if (!Center(dish, out Vector3d center, out Vector3d centerVelocity)) continue;
                 Vector3d u = center - self.Position, t = other.Position - self.Position;
                 double ul = u.magnitude, tl = t.magnitude;
@@ -712,7 +732,7 @@ namespace LightLag
                     if (!Linked(a, b)) continue;
                     if (target)
                     {
-                        _reachedVia = b.Name;
+                        _reachedVia = b;
                         return true;
                     }
                     _visited[to] = true;

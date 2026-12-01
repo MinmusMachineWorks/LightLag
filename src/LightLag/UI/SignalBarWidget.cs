@@ -56,21 +56,47 @@ namespace LightLag
             if (_root != null) Destroy(_root);
         }
 
+        /// <summary>
+        /// An icon of the row that's laid out now, to take the row and the height from: the signal
+        /// strength icon, or, with no signal (stock hides that one), the control icon.
+        /// </summary>
+        private static RectTransform ShownIcon(TelemetryUpdate telemetry)
+        {
+            foreach (Component icon in new Component[] { telemetry.signal_icon, telemetry.control_icon })
+                if (icon != null && icon.gameObject.activeInHierarchy && ((RectTransform)icon.transform).rect.height > 0)
+                    return (RectTransform)icon.transform;
+            return null;
+        }
+
         private IEnumerator Attach()
         {
-            // The flight UI builds over the first frames; the panel stays inactive without CommNet.
-            for (float waited = 0; waited < 10f; waited += Time.unscaledDeltaTime)
+            // The flight UI builds over the first frames, which can take a while under a heavy mod
+            // set, and the panel stays inactive without CommNet (or with the UI hidden). So it
+            // waits as long as the scene lasts, checking every half-second after the first ten.
+            bool logged = false;
+            for (float waited = 0; ; )
             {
                 TelemetryUpdate telemetry = TelemetryUpdate.Instance;
-                if (telemetry != null && telemetry.gameObject.activeInHierarchy && telemetry.signal_icon != null
-                    && ((RectTransform)telemetry.signal_icon.transform).rect.height > 0)
+                if (telemetry != null && telemetry.gameObject.activeInHierarchy && ShownIcon(telemetry) != null)
                 {
+                    if (logged) Log.Info($"signal bar: CommNet's signal panel shown after {waited:0} s");
                     Build(telemetry);
                     yield break;
                 }
-                yield return null;
+                if (waited < 10f)
+                {
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                    continue;
+                }
+                if (!logged)
+                {
+                    Log.Info("signal bar: CommNet's signal panel isn't shown yet; the delay readout waits for it");
+                    logged = true;
+                }
+                waited += 0.5f;
+                yield return new WaitForSecondsRealtime(0.5f);
             }
-            Log.Info("signal bar: CommNet's signal panel isn't shown, so there's no delay readout");
         }
 
         private void Build(TelemetryUpdate telemetry)
@@ -80,7 +106,7 @@ namespace LightLag
                 _dumped = true;
                 Dump(telemetry.transform, 0);
             }
-            var signal = (RectTransform)telemetry.signal_icon.transform;
+            RectTransform signal = ShownIcon(telemetry);
             // The row is the nearest ancestor that lays the icons out (an icon may sit in a wrapper).
             _row = (RectTransform)signal.parent;
             for (Transform t = signal.parent; t != null; t = t.parent)
@@ -212,7 +238,7 @@ namespace LightLag
             string tooltip = DelayStatus.Long(vessel);
             string contact = FlightComputerPanel.ContactText(_contact);
             if (!string.IsNullOrEmpty(contact)) tooltip += "\n" + contact;
-            _tooltip?.SetText(tooltip + "\n" + Localizer.Format("#LightLag_Bar_Tooltip"));
+            _tooltip?.SetText(Tooltips.Wrap(tooltip + "\n" + Localizer.Format("#LightLag_Bar_Tooltip")));
         }
 
         /// <summary>Without a layout group: after the rightmost active icon, with the background widened to match.</summary>

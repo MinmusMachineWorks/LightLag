@@ -18,6 +18,8 @@ namespace LightLag
     /// entry point), <c>BaseEvent.Invoke</c> (both overloads), <c>UIPartActionFieldItem.SetFieldValue</c>,
     /// <c>UIPartActionFloatEdit.Setup</c> (suppressed), <c>UIPartActionFloatRange.UpdateItem</c> (postfix).</item>
     /// <item>The science results dialog, in <see cref="ScienceHooks"/>: <c>ExperimentsResultDialog.addPage</c>.</item>
+    /// <item>On-board control without a signal, in <see cref="OnBoardControl"/>: a postfix on
+    /// <c>Vessel.FeedInputFeed</c>. Its per-method rules are applied at the main menu.</item>
     /// </list>
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Instantly, once: true)]
@@ -63,6 +65,9 @@ namespace LightLag
 
             Count(Patch(harmony, "KSP.UI.Screens.Flight.Dialogs.ExperimentsResultDialog:addPage",
                 prefix: new HarmonyMethod(typeof(ScienceHooks), nameof(ScienceHooks.AddPagePrefix))));
+
+            Count(Patch(harmony, "Vessel:FeedInputFeed",
+                postfix: new HarmonyMethod(typeof(OnBoardControl), nameof(OnBoardControl.FeedInputFeedPostfix))));
 
             Log.Info($"applied {ok} of {total} patches");
         }

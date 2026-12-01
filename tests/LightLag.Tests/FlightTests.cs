@@ -149,6 +149,7 @@ namespace LightLag.Tests
 
                     // 10. A command sent through LightLagAPI is saved, arrives after the delay, and gets its node back.
                     yield return StartCoroutine(ApiTest(v, mod, delay));
+                    yield return StartCoroutine(ExecutingTest(v, mod, delay));
                 }
                 finally
                 {
@@ -172,6 +173,7 @@ namespace LightLag.Tests
             "science dialog Discard arrives after the delay",
             "window button arrives after the delay",
             "API command arrives after the delay",
+            "executing API command: stop arrives after the delay",
         };
 
         /// <summary>
@@ -379,19 +381,111 @@ namespace LightLag.Tests
                   $"saved {saved ?? "no"}, IsRunningCommand {ApiCallback.Running}, IsQueued before {queuedBefore} after {queuedAfter}");
         }
 
-        /// <summary>The API test's callback: LightLag calls it by reflection when the command runs.</summary>
+        /// <summary>
+        /// A command with <c>ReflectionActiveMethod</c> and <c>ReflectionStopMethod</c> stays
+        /// executing (IsExecuting, an EXECUTING node in the save) after it runs; a stop sent then
+        /// calls the stop method after the delay, with IsRunningCommand true, and ends it. A second
+        /// one ends on its own when its active method returns false.
+        /// </summary>
+        private IEnumerator ExecutingTest(Vessel v, Assembly mod, double delay)
+        {
+            const string name = "executing API command: stop arrives after the delay";
+            Type api = mod.GetType("LightLag.LightLagAPI");
+            MethodInfo queue = api?.GetMethod("QueueCommand");
+            MethodInfo isExecuting = api?.GetMethod("IsExecuting");
+            if (queue == null || isExecuting == null) { Result("FAIL", name, "LightLagAPI.QueueCommand or IsExecuting not found"); yield break; }
+
+            ConfigNode Node(string label)
+            {
+                var node = new ConfigNode("TEST");
+                node.AddValue("Executor", "LightLag.Tests");
+                node.AddValue("ReflectionType", typeof(ApiCallback).AssemblyQualifiedName);
+                node.AddValue("ReflectionPopMethod", nameof(ApiCallback.Pop));
+                node.AddValue("ReflectionActiveMethod", nameof(ApiCallback.Active));
+                node.AddValue("ReflectionStopMethod", nameof(ApiCallback.Stop));
+                node.AddValue("QueueLabel", label);
+                return node;
+            }
+            VesselModule module = v.vesselModules.FirstOrDefault(m => m.GetType().FullName == "LightLag.LightLagVessel");
+            object commandQueue = module?.GetType().GetProperty("Queue")?.GetValue(module);
+            var executing = commandQueue?.GetType().GetProperty("Executing")?.GetValue(commandQueue) as IEnumerable;
+            if (executing == null) { Result("FAIL", name, "CommandQueue.Executing not found"); yield break; }
+            bool Executing(Guid id) => (bool)isExecuting.Invoke(null, new object[] { v.id, id });
+
+            // 1: runs, stays executing, stopped by a stop sent with the delay.
+            ApiCallback.Reset(api);
+            ApiCallback.KeepActive = true;
+            var first = (Guid)queue.Invoke(null, new object[] { v.id, Node("Test autopilot") });
+            if (first == Guid.Empty) { Result("FAIL", name, "QueueCommand returned Guid.Empty"); yield break; }
+            double sent = Planetarium.GetUniversalTime();
+            while (ApiCallback.Got == null && Planetarium.GetUniversalTime() - sent < delay + 5.0)
+                yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            bool executingAfterRun = Executing(first);
+
+            MethodInfo onSave = module.GetType().GetMethod("OnSave", BindingFlags.Instance | BindingFlags.NonPublic);
+            var save = new ConfigNode("MODULE");
+            onSave?.Invoke(module, new object[] { save });
+            bool saved = save.GetNodes("EXECUTING").Any(c => c.GetValue("id") == first.ToString());
+
+            object command = executing.Cast<object>().FirstOrDefault(c => (Guid)c.GetType().GetField("Id").GetValue(c) == first);
+            if (command == null) { Result("FAIL", name, $"not executing after it ran (IsExecuting {executingAfterRun})"); yield break; }
+            double stopSent = Planetarium.GetUniversalTime();
+            command.GetType().GetField("StopArrivalUT").SetValue(command, stopSent + delay); // the Stop button
+            while (ApiCallback.StoppedAt < 0 && Planetarium.GetUniversalTime() - stopSent < delay + 5.0)
+                yield return new WaitForFixedUpdate();
+            double slack = 3 * Time.fixedDeltaTime;
+            double t = ApiCallback.StoppedAt - stopSent;
+            bool stopped = ApiCallback.StoppedAt >= 0 && Math.Abs(t - delay) <= slack && ApiCallback.StopRunning && !Executing(first);
+
+            // 2: ends on its own when its active method says so.
+            ApiCallback.Reset(api);
+            ApiCallback.KeepActive = true;
+            var second = (Guid)queue.Invoke(null, new object[] { v.id, Node("Test autopilot 2") });
+            sent = Planetarium.GetUniversalTime();
+            while (ApiCallback.Got == null && Planetarium.GetUniversalTime() - sent < delay + 5.0)
+                yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            bool secondExecuting = Executing(second);
+            ApiCallback.KeepActive = false;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            bool secondEnded = !Executing(second) && ApiCallback.StoppedAt < 0;
+
+            bool pass = executingAfterRun && saved && stopped && secondExecuting && secondEnded;
+            Result(pass ? "PASS" : "FAIL", name,
+                $"executing after run {executingAfterRun}, saved {saved}; stop delay {delay:0.000} s, arrived after {(ApiCallback.StoppedAt < 0 && !stopped ? double.NaN : t):0.000} s, " +
+                $"stopped {stopped}; second executing {secondExecuting}, ended on its own {secondEnded}");
+        }
+
+        /// <summary>The API tests' callbacks: LightLag calls them by reflection.</summary>
         public static class ApiCallback
         {
             internal static ConfigNode Got;
             internal static double At;
             internal static bool Running;
+            internal static bool KeepActive;
+            internal static double StoppedAt = -1;
+            internal static bool StopRunning;
             private static PropertyInfo _running;
 
             internal static void Reset(Type api)
             {
                 Got = null;
                 Running = false;
+                KeepActive = false;
+                StoppedAt = -1;
+                StopRunning = false;
                 _running = api.GetProperty("IsRunningCommand");
+            }
+
+            public static bool Active(ConfigNode node) => KeepActive;
+
+            public static void Stop(ConfigNode node)
+            {
+                StoppedAt = Planetarium.GetUniversalTime();
+                StopRunning = _running != null && (bool)_running.GetValue(null);
+                KeepActive = false;
             }
 
             public static void Pop(ConfigNode node)

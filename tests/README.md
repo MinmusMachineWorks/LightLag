@@ -54,6 +54,7 @@ The harness temporarily lowers the speed-of-light multiplier so that the delay i
 | window button arrives after the delay | a robotics controller's Play/pause (the `LIGHTLAG_WINDOW` command `ModuleRoboticController.TogglePlay`), called inside player context the way the window's button is, changes whether it plays only after the delay (± 3 physics frames); the harness toggles it back. Needs Breaking Ground and a KAL controller on the vessel |
 | queued command is saved | while that click is queued, `LightLagVessel`'s save holds a `COMMAND` with `type = SasMode` and the mode |
 | API command arrives after the delay | a command sent with `LightLagAPI.QueueCommand` is in `IsQueued` and the vessel's save (`COMMAND type = External` with the node under `DATA`), and its callback runs after the delay (± 3 physics frames) with the node's values, while `IsRunningCommand` is true; then `IsQueued` is false |
+| executing API command: stop arrives after the delay | a command whose node names `ReflectionActiveMethod` and `ReflectionStopMethod` is `IsExecuting` after it runs and saved as an `EXECUTING` node; a stop set on it (as the Stop button does) calls the stop method after the delay (± 3 physics frames) with `IsRunningCommand` true, and it's no longer executing. A second one ends by itself within two physics frames once its active method returns false |
 
 ## Space Center tests
 
