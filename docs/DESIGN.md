@@ -5,7 +5,7 @@ The background research is in `../COMMNET_RT_FEASIBILITY.md` and the repo plan i
 ## 1. Principles
 
 1. **Read CommNet, don't replace it.** LightLag uses only `vessel.connection`: `ControlPath`, `IsConnected` and `GetControlLevel`, plus the command path a CommNet replacement gives through `LightLagAPI.SetCommandPathProvider` (§4). Its per-vessel state lives in a plain `VesselModule`, never a `CommNetVessel` subclass. Stock CommNet and RealAntennas both work unchanged underneath.
-2. **Delay commands, not physics.** A command (a stick input, staging, an action group, a SAS mode) takes effect after the delay. What it starts then runs locally in real time, the way an on-board computer would. MechJebRTBridge already follows this model for MechJeb.
+2. **Delay commands, not physics.** A command (a stick input, staging, an action group, a SAS mode) takes effect after the delay. What it starts then runs locally in real time, the way an on-board computer would. LightLagMechJeb follows this model for MechJeb.
 3. **Local control has no delay.** No delay applies to:
    - a crewed command pod with enough crew to control it;
    - an EVA kerbal;
@@ -54,7 +54,7 @@ CommNet only knows who can reach whom right now; nothing in KSP looks ahead. `Co
 
 ## 4. Public API (M4)
 
-`LightLagAPI` (`src/LightLag/API/LightLagAPI.cs`) is for other mods, first MechJebRTBridge's LightLag backend. It's stable: members are only added. `ApiVersion` stays 1 (it isn't raised when members are added); a mod that needs a newer member looks it up by reflection. It's a plain static class, so a mod can call it by reflection to avoid a hard dependency.
+`LightLagAPI` (`src/LightLag/API/LightLagAPI.cs`) is for other mods, first LightLagMechJeb. It's stable: members are only added. `ApiVersion` stays 1 (it isn't raised when members are added); a mod that needs a newer member looks it up by reflection. It's a plain static class, so a mod can call it by reflection to avoid a hard dependency.
 
 ```csharp
 public static class LightLagAPI
@@ -186,6 +186,6 @@ Part commands save their target as the part's `persistentId` plus the module's i
 4. **M3:** part menus, moved ahead so a near-stock game is fully covered. **Code done; partly checked in game:** the science results dialog (by hand, 2026-11-25). Part-menu buttons and controls, and other mods' windows, not yet.
    - part-menu buttons and controls on the active vessel through the queue;
    - RemoteTech's exemption rules, `Rules/*.cfg`, one file per mod in the set, and the `skip_delay`/`skip_control` markers.
-5. **M4:** `LightLagAPI` and a LightLag backend in MechJebRTBridge. **Code done.** The bridge's harness passes in game through LightLag (2026-11-26, 21 of 22, the no-connection test skipped). LightLag's own API harness test hasn't run in game yet. Parts: the API (§4), with a harness test, and the bridge's LightLag backend (MechJebRTBridge `src/Backends/`, found by reflection, so the bridge works with RemoteTech or LightLag). The bridge's in-game harness drives either mod (with LightLag it skips its no-connection test).
+5. **M4:** `LightLagAPI` and LightLagMechJeb. **Code done.** LightLagMechJeb's harness passes in game through LightLag (2026-11-26, 21 of 22; its no-connection test, since moved to a patched `IsConnected`, hasn't run in game yet). LightLag's own API harness test hasn't run in game yet. Parts: the API (§4), with a harness test, and LightLagMechJeb (a separate mod, LightLag only, which reaches the API by reflection: `src/LightLagLink.cs` there).
 6. **M5:** RealAntennas checked in game, plus the adapter DLL and strength rules. Then whatever `COVERAGE.md` shows missing.
    - **Next contact in RealAntennas mode:** it's off today (`ContactPredictor.RealAntennasMode`). Pick an option from Q9, give the adapter its own model, and turn it back on.

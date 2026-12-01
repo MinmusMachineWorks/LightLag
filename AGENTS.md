@@ -35,7 +35,7 @@ Read these before changing anything:
 | Resolve an open question | `docs/DESIGN.md` (mark it decided and say what was chosen) |
 | Learn a non-obvious gotcha (KSP or CommNet internals, load order, another mod's behavior) | `docs/DESIGN.md` gotchas |
 | Change the build, dependencies, target framework, CI, or install layout | README "Building"/"Install", `ckan/metadata.json` (the dev metapackage follows it), and "Build & test" below |
-| Change the public API | `docs/DESIGN.md` API section, and tell the user: MechJebRTBridge's LightLag backend and DishNet's hooks (command path, link model, queue) depend on it |
+| Change the public API | `docs/DESIGN.md` API section, and tell the user: LightLagMechJeb and DishNet's hooks (command path, link model, queue) depend on it |
 | Add or change a `[LightLag]` log line the tests match, or a test | `tests/LightLag.Tests` and the table in `tests/README.md` |
 
 **Also:**
@@ -53,7 +53,7 @@ src/LightLag/                 LightLag.dll
   Delay/DelayService.cs       delay along CommandPath() (a provider's path, else ControlPath); Applies(), GetDelay(), Format()
   Delay/LocalControl.cs       EVA or CommNet's Kerbal control flag: no delay
   Delay/ContactPredictor.cs   estimated next contact (no signal) or signal loss, from stock CommNet's link rules (or a replacement's link model) at future positions
-  API/LightLagAPI.cs          public API for other mods (MechJebRTBridge, DishNet): delay, connection, QueueCommand, IsQueued, GetQueue, SetCommandPathProvider, SetLinkModelProvider
+  API/LightLagAPI.cs          public API for other mods (LightLagMechJeb, DishNet): delay, connection, QueueCommand, IsQueued, GetQueue, SetCommandPathProvider, SetLinkModelProvider
   Vessel/LightLagVessel.cs    VesselModule on loaded vessels: FlyByWireDelay first in OnPreAutopilotUpdate; queue, extra delay, save
   Input/FlyByWireDelay.cs     queues the player's ctrlState and replays it after the delay
   Input/PlayerInput.cs        player context: set around the player's entry points by Harmony
@@ -87,7 +87,7 @@ tools/dev_ckan.py             writes ckan/LightLag-dev.ckan, a metapackage of th
 **Reference checkouts beside this repo** (read-only, never modified from here):
 - `../RemoteTech`: RemoteTech source, for how it delays input.
 - `../src/RealAntennas`: RealAntennas source. It's the CommNet implementation LightLag must keep working on.
-- `../MechJebRTBridge`: the MechJeb bridge that will get a LightLag backend.
+- `../LightLagMechJeb`: routes MechJeb's commands through LightLag's queue, through `LightLagAPI`.
 
 ## Build & test
 

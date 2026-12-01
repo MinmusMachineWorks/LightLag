@@ -3,7 +3,7 @@ using System;
 namespace LightLag
 {
     /// <summary>
-    /// LightLag's API for other mods, such as MechJebRTBridge and DishNet. It's stable: members
+    /// LightLag's API for other mods, such as LightLagMechJeb and DishNet. It's stable: members
     /// are only added. A mod that doesn't want a hard dependency can call it by reflection on
     /// <c>LightLag.LightLagAPI</c>, and check for a newer member by looking it up.
     ///

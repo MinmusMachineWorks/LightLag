@@ -87,6 +87,6 @@ A pass through LightLag with RealAntennas installed: the harness first, then wha
 | Hide short commands | With the multiplier back at 1 (a delay of about 0.04 s), toggling the lights never shows "1 queued". With the setting at 0, it flashes up |
 | Signal loss behind the Mun | The stopwatch turns grey; stock locks the controls; a command sent just before still runs; the throttle is cut |
 | Plasma blackout (stock setting on): re-enter a probe at Kerbin | Record whether the signal drops. RealAntennas looks to skip stock's plasma rule |
-| MechJebRTBridge harness | Passes, as it does without RealAntennas |
+| LightLagMechJeb harness | Passes, as it does without RealAntennas |
 
 Afterwards, mark what passed in `docs/COVERAGE.md` and the M5 line of `docs/DESIGN.md`.
